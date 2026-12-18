@@ -72,6 +72,14 @@ public abstract class Fighter extends Entity
     /** Indicates whether the Fighter is currently tired. **/
     private boolean tired;
 
+    ////////
+    private boolean facingRight = true;
+    public void setFacingRight(boolean facingRight)
+    {
+        this.facingRight = facingRight;
+    }
+    ////////
+
     /**
      * Constructs a Fighter with the specified entity properties
      * and initial combat attributes.
@@ -264,15 +272,17 @@ public abstract class Fighter extends Entity
         {
             return;
         }
+        if (health < 0)
+        {
+            health = 0;
+        }
         if (health > MAX_HEALTH)
         {
             health = MAX_HEALTH;
-            this.health = health;
-            return;
         }
-        if (this.health <= 0)
+        this.health = health;
+        if (this.health == 0)
         {
-            health = 0;
             setAlive(false);
         }
     }
@@ -607,5 +617,38 @@ public abstract class Fighter extends Entity
      * @see #update()
      * @see Entity#render(Graphics2D)
     **/
-    @Override public void render(Graphics2D g){}
+    @Override public void render(Graphics2D g)
+    {
+        if (!isVisible())
+        {
+            return;
+        }
+        ImageIcon sprite = getSprite("Idle", 0);
+        if (sprite == null)
+        {
+            return;
+        }
+        java.awt.Image image = sprite.getImage();
+        int x = (int) getX();
+        int y = (int) getY();
+        int width = getWidth();
+        int height = getHeight();
+        if (facingRight)
+        {
+            g.drawImage(image, x, y, width, height, null);
+        } else {
+            g.drawImage(
+                image,
+                x + width,
+                y,
+                x,
+                y + height,
+                0,
+                0,
+                image.getWidth(null),
+                image.getHeight(null),
+                null
+            );
+        }
+    }
 }

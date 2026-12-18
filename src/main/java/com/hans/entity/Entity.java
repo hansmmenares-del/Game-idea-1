@@ -70,7 +70,11 @@ public abstract class Entity
         this.height = height;
         this.isActive = isActive;
         this.isVisible = isVisible;
-        this.sprites = new HashMap<String, ImageIcon[]>();
+        if (sprites == null) {
+            this.sprites = new HashMap<String, ImageIcon[]>();
+        } else {
+            this.sprites = new HashMap<String, ImageIcon[]>(sprites);
+        }
     }
 
     public abstract void update();
