@@ -1,0 +1,5 @@
+# Maven build directory
+/target/
+
+# Project notes
+/wholeProject.txt
