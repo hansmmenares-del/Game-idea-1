@@ -1,9 +1,11 @@
 package com.hans.core;
 
 /**
- * GameState
+ * Represents the current match state.
  */
-public class GameState {
-
-    
+public enum GameState
+{
+    RUNNING,
+    PLAYER1_WIN,
+    PLAYER2_WIN
 }

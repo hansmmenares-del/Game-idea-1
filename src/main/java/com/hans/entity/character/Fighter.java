@@ -1,47 +1,25 @@
 package com.hans.entity.character;
 
+import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.Image;
+import java.awt.RenderingHints;
+import java.awt.geom.AffineTransform;
 import java.util.Map;
 import javax.swing.ImageIcon;
+import com.hans.animation.AnimationManager;
+import com.hans.combat.Attack;
 import com.hans.entity.Entity;
 
 /**
  * Represents an abstract combat character that extends {@link Entity}.
  * It manages combat attributes such as health, energy, defense and rage,
  * as well as its current state.
- * <p>Concrete subclasses must implement their own update and rendering logic.
- * <h2>Example</h2>
- * <p>Creating a concrete subclass:
- * <pre>{@code
- * public class Player extends Fighter {
- *     public Player(Map<String, ImageIcon[]> sprites) {
- *         super(100, 100, 50, 80, true, true, sprites, 100, 80, 50, 1, 2, 1, 1, 0);
- *     }
- *     @Override public void update() { Update player logic. }
- *     @Override public void render(Graphics2D g) { Draw player sprites. }
- * }
- * }</pre>
- * Creating and configuring a player:
- * <pre>{@code
- * Player player = new Player(sprites);
- * player.setHealth(75);
- * player.setEnergy(60);
- * player.setDefense(80);
- * player.setRageLevel(40);
- * }</pre>
- * <p>Checking combat attributes and state:
- * <pre>{@code
- * if (player.isAlive() && !player.isTired()) {
- *     player.setInRage(true);
- * }
- * System.out.println(player.getHealth());
- * }</pre>
  * @author Bahgarska
  */
 public abstract class Fighter extends Entity
 {
-    /** Maximum health points a Fighter can have.
-     * @see Class **/
+    /** Maximum health points a Fighter can have. **/
     private static final double MAX_HEALTH = 100;
     /** Maximum energy points a Fighter can have. **/
     private static final double MAX_ENERGY = 100;
@@ -72,49 +50,24 @@ public abstract class Fighter extends Entity
     /** Indicates whether the Fighter is currently tired. **/
     private boolean tired;
 
-    ////////
     private boolean facingRight = true;
+    private AnimationManager animationManager;
+    private Attack[] attacks;
+    private int activeAttackIndex;
+    private double velocityY;
+    private boolean onGround;
+    private long hitFlashEndTimeMs;
+
     public void setFacingRight(boolean facingRight)
     {
         this.facingRight = facingRight;
     }
-    ////////
 
-    /**
-     * Constructs a Fighter with the specified entity properties
-     * and initial combat attributes.
-     * <p>Health, energy, defense and rage level are limited to
-     * their respective maximum values. A Fighter starts alive
-     * unless its initial health is zero.</p>
-     * <p>Example of use:</p>
-     * <pre> {@code
-     * Fighter fighter = new Player(
-     *     100, 100, 50, 80,
-     *     true, true, sprites,
-     *     100, 80, 50,
-     *     1, 2, 1, 1,
-     *     0
-     * );}
-     * </pre>
-     * @param x the initial horizontal position
-     * @param y the initial vertical position
-     * @param width the entity width
-     * @param height the entity height
-     * @param isActive whether the entity is active
-     * @param isVisible whether the entity is visible
-     * @param sprites the collection of sprite animations
-     * @param health the initial health points
-     * @param energy the initial energy points
-     * @param defense the initial defense points
-     * @param healthRecoverRate the health recovery rate
-     * @param energyRecoverRate the energy recovery rate
-     * @param defenseRecoverRate the defense recovery rate
-     * @param rageLevelRecoverRate the rage recovery rate
-     * @param rageLevel the initial rage level
-     * @throws IllegalArgumentException if an invalid entity
-     * dimension or position is rejected by the parent constructor
-     * @see Entity#Entity(double, double, int, int, boolean, boolean, Map)
-    **/
+    public boolean isFacingRight()
+    {
+        return this.facingRight;
+    }
+
     public Fighter(
         double x,
         double y,
@@ -144,6 +97,12 @@ public abstract class Fighter extends Entity
         );
         this.alive = true;
         this.inRage = false;
+        this.animationManager = new AnimationManager();
+        this.attacks = new Attack[3];
+        this.activeAttackIndex = -1;
+        this.velocityY = 0;
+        this.onGround = true;
+        this.hitFlashEndTimeMs = 0;
         setHealthRecoverRate(healthRecoverRate);
         setEnergyRecoverRate(energyRecoverRate);
         setDefenseRecoverRate(defenseRecoverRate);
@@ -154,28 +113,6 @@ public abstract class Fighter extends Entity
         setHealth(health);
     }
 
-    /**
-     * Changes the Fighter's alive state.
-     *
-     * <p> When set to {@code false}, the Fighter is marked as dead.
-     * Its health, energy, defense and rage level are reset to zero,
-     * rage mode is disabled and its tired state is activated.
-     *
-     * <p> Setting this parameter to {@code true} does not revive
-     * a dead Fighter. Use {@link #revive()} to restore its combat
-     * attributes and alive state.
-     *
-     * <p> Example of use:
-     * <pre>{@code
-     * fighter.setAlive(false);
-     * System.out.println(fighter.isAlive()); // false
-     * }</pre>
-     * @param alive {@code true} to mark the Fighter as alive.
-     * @param alive {@code false} to mark it as dead.
-     * @see #revive()
-     * @see #setHealth(double)
-     * @see #isAlive()
-     */
     public void setAlive(boolean alive)
     {
         if (!alive)
@@ -191,51 +128,11 @@ public abstract class Fighter extends Entity
         }
     }
 
-    /**
-     * Changes the Fighter's tired state.
-     * <p>This method can be used to manually update fatigue.
-     * Normally, fatigue is determined by the energy level.</p>
-     * <p>Example:</p>
-     * <pre>
-     * fighter.setTired(true);
-     * </pre>
-     * @param tired true if the Fighter is tired
-     * @see #isTired()
-     * @see #setEnergy(double)
-    **/
     public void setTired(boolean tired)
     {
         this.tired = tired;
     }
 
-    /**
-     * Revives the Fighter and restores its initial combat attributes.
-     *
-     * <p> If the Fighter is already alive, this method does nothing.
-     * Otherwise, it restores health, energy and defense to their
-     * maximum values, resets the rage level to zero, disables rage
-     * mode and clears the tired state.
-     *
-     * <p> Recovery rates are preserved when the Fighter dies and
-     * remain unchanged after revival.
-     *
-     * <p> Example of use:
-     *
-     * <pre>{@code
-     * fighter.setHealth(0);
-     *
-     * System.out.println(fighter.isAlive()); // false
-     *
-     * fighter.revive();
-     *
-     * System.out.println(fighter.isAlive());  // true
-     * System.out.println(fighter.getHealth()); // 100.0
-     * }</pre>
-     *
-     * @see #setAlive(boolean)
-     * @see #setHealth(double)
-     * @see #isAlive()
-     */
     public void revive()
     {
         if (this.alive)
@@ -253,19 +150,7 @@ public abstract class Fighter extends Entity
         this.inRage = false;
         this.tired = false;
     }
-    /**
-     * Changes the Fighter's health.
-     * <p>Health cannot exceed MAX_HEALTH or be negative.
-     * Setting health to zero causes the Fighter to die.</p>
-     * <p>To revive Fighter use {@link revive}
-     * <p>Example:</p>
-     * <pre>
-     * fighter.setHealth(75);
-     * </pre>
-     * @param health the new health value
-     * @see #getHealth()
-     * @see #setAlive(boolean)
-    **/
+
     public void setHealth(double health)
     {
         if (!this.alive)
@@ -287,18 +172,6 @@ public abstract class Fighter extends Entity
         }
     }
 
-    /**
-     * Changes the Fighter's energy.
-     * <p>Energy cannot exceed MAX_ENERGY or be negative.
-     * The Fighter becomes tired when energy reaches 10 or less.</p>
-     * <p>Example:</p>
-     * <pre>
-     * fighter.setEnergy(50);
-     * </pre>
-     * @param energy the new energy value
-     * @see #getEnergy()
-     * @see #setTired(boolean)
-    **/
     public void setEnergy(double energy)
     {
         if (!this.alive)
@@ -324,16 +197,6 @@ public abstract class Fighter extends Entity
         }
     }
 
-    /**
-     * Changes the Fighter's defense.
-     * <p>Defense cannot exceed MAX_DEFENSE or be negative.</p>
-     * <p>Example:</p>
-     * <pre>
-     * fighter.setDefense(80);
-     * </pre>
-     * @param defense the new defense value
-     * @see #getDefense()
-    **/
     public void setDefense(double defense)
     {
         if (!this.alive)
@@ -351,16 +214,6 @@ public abstract class Fighter extends Entity
         this.defense = defense;
     }
 
-    /**
-     * Changes the health recovery rate.
-     * <p>Negative recovery rates are converted to zero.</p>
-     * <p>Example:</p>
-     * <pre>
-     * fighter.setHealthRecoverRate(2.5);
-     * </pre>
-     * @param healthRecoverRate the new health recovery rate
-     * @see #getHealthRecoverRate()
-    **/
     public void setHealthRecoverRate(double healthRecoverRate)
     {
         if (healthRecoverRate < 0)
@@ -370,16 +223,6 @@ public abstract class Fighter extends Entity
         this.healthRecoverRate = healthRecoverRate;
     }
 
-    /**
-     * Changes the energy recovery rate.
-     * <p>Negative recovery rates are converted to zero.</p>
-     * <p>Example:</p>
-     * <pre>
-     * fighter.setEnergyRecoverRate(3);
-     * </pre>
-     * @param energyRecoverRate the new energy recovery rate
-     * @see #getEnergyRecoverRate()
-    **/
     public void setEnergyRecoverRate(double energyRecoverRate)
     {
         if (energyRecoverRate < 0)
@@ -389,16 +232,6 @@ public abstract class Fighter extends Entity
         this.energyRecoverRate = energyRecoverRate;
     }
 
-    /**
-     * Changes the defense recovery rate.
-     * <p>Negative recovery rates are converted to zero.</p>
-     * <p>Example:</p>
-     * <pre>
-     * fighter.setDefenseRecoverRate(1.5);
-     * </pre>
-     * @param defenseRecoverRate the new defense recovery rate
-     * @see #getDefenseRecoverRate()
-    **/
     public void setDefenseRecoverRate(double defenseRecoverRate)
     {
         if (defenseRecoverRate < 0)
@@ -408,16 +241,6 @@ public abstract class Fighter extends Entity
         this.defenseRecoverRate = defenseRecoverRate;
     }
 
-    /**
-     * Changes the rage level recovery rate.
-     * <p>Negative recovery rates are converted to zero.</p>
-     * <p>Example:</p>
-     * <pre>
-     * fighter.setRageLevelRecoverRate(2);
-     * </pre>
-     * @param rageLevelRecoverRate the new rage recovery rate
-     * @see #getRageLevelRecoverRate()
-    **/
     public void setRageLevelRecoverRate(double rageLevelRecoverRate)
     {
         if (rageLevelRecoverRate < 0)
@@ -427,17 +250,6 @@ public abstract class Fighter extends Entity
         this.rageLevelRecoverRate = rageLevelRecoverRate;
     }
 
-    /**
-     * Changes the Fighter's rage level.
-     * <p>Rage level cannot exceed MAX_RAGELEVEL or be negative.</p>
-     * <p>Example:</p>
-     * <pre>
-     * fighter.setRageLevel(50);
-     * </pre>
-     * @param rageLevel the new rage level
-     * @see #getRageLevel()
-     * @see #setInRage(boolean)
-    **/
     public void setRageLevel(double rageLevel)
     {
         if (!this.alive)
@@ -455,20 +267,6 @@ public abstract class Fighter extends Entity
         this.rageLevel = rageLevel;
     }
 
-    /**
-     * Changes the Fighter's rage mode.
-     * <p>Rage mode represents a special combat state.
-     * This method only changes the state flag; additional
-     * combat bonuses should be handled by the combat system.</p>
-     * <p>Example:</p>
-     * <pre>
-     * fighter.setInRage(true);
-     * </pre>
-     * @param inRage true to activate rage mode.
-     * @param inRage false to deactivate it.
-     * @see #isInRage()
-     * @see #getRageLevel()
-    **/
     public void setInRage(boolean inRage)
     {
         if (!this.alive)
@@ -478,166 +276,360 @@ public abstract class Fighter extends Entity
         this.inRage = inRage;
     }
 
-    /**
-     * Returns the Fighter's current health.
-     *
-     * <p>Example:</p>
-     * <pre>
-     * double currentHealth = fighter.getHealth();
-     * </pre>
-     * @return the current health value
-     * @see #setHealth(double)
-    **/
     public double getHealth()
     {
         return this.health;
     }
 
-    /**
-     * Returns the Fighter's current energy.
-     * @return the current energy value
-     * @see #setEnergy(double)
-    **/
     public double getEnergy()
     {
         return this.energy;
     }
 
-    /**
-     * Returns the Fighter's current defense.
-     * @return the current defense value
-     * @see #setDefense(double)
-    **/
     public double getDefense()
     {
         return this.defense;
     }
 
-    /**
-     * Returns the health recovery rate.
-     * @return the current health recovery rate
-     * @see #setHealthRecoverRate(double)
-    **/
     public double getHealthRecoverRate()
     {
         return this.healthRecoverRate;
     }
 
-    /**
-     * Returns the energy recovery rate.
-     * @return the current energy recovery rate
-     * @see #setEnergyRecoverRate(double)
-    **/
     public double getEnergyRecoverRate()
     {
         return this.energyRecoverRate;
     }
 
-    /**
-     * Returns the defense recovery rate.
-     * @return the current defense recovery rate
-     * @see #setDefenseRecoverRate(double)
-    **/
     public double getDefenseRecoverRate()
     {
         return this.defenseRecoverRate;
     }
 
-    /**
-     * Returns the rage level recovery rate.
-     * @return the current rage recovery rate
-     * @see #setRageLevelRecoverRate(double)
-    **/
     public double getRageLevelRecoverRate()
     {
         return this.rageLevelRecoverRate;
     }
 
-    /**
-     * Returns the Fighter's current rage level.
-     * @return the current rage level
-     * @see #setRageLevel(double)
-    **/
     public double getRageLevel()
     {
         return this.rageLevel;
     }
 
-    /**
-     * Checks whether the Fighter is currently in rage mode.
-     * @return true if rage mode is active; false otherwise
-     * @see #setInRage(boolean)
-    **/
     public boolean isInRage()
     {
         return this.inRage;
     }
 
-    /**
-     * Checks whether the Fighter is alive.
-     * @return true if the Fighter is alive; false otherwise
-     * @see #setAlive(boolean)
-    **/
     public boolean isAlive()
     {
         return this.alive;
     }
 
-    /**
-     * Checks whether the Fighter is tired.
-     * @return true if the Fighter is tired; false otherwise
-     * @see #setTired(boolean)
-    **/
     public boolean isTired()
     {
         return this.tired;
     }
 
-    /**
-     * Updates the Fighter's state.
-     *
-     * <p>This method should contain the logic responsible
-     * for updating combat attributes, movement and other
-     * time-dependent behaviors.</p>
-     *
-     *
-     * @see #render(Graphics2D)
-     * @see Entity#update()
-    **/
-    @Override public void update(){}
+    public void setAttack(int index, Attack attack)
+    {
+        if (index < 0 || index >= attacks.length)
+        {
+            return;
+        }
+        attacks[index] = attack;
+    }
 
-    /**
-     * Renders the Fighter on the screen.
-     *
-     * <p>This method should contain the drawing logic
-     * for the Fighter's sprites and visual elements.</p>
-     *
-     * @param g the Graphics2D context used for rendering
-     *
-     * @see #update()
-     * @see Entity#render(Graphics2D)
-    **/
-    @Override public void render(Graphics2D g)
+    public Attack getAttack(int index)
+    {
+        if (index < 0 || index >= attacks.length)
+        {
+            return null;
+        }
+        return attacks[index];
+    }
+
+    public Attack[] getAttacks()
+    {
+        return this.attacks;
+    }
+
+    public Attack getActiveAttack()
+    {
+        if (activeAttackIndex < 0 || activeAttackIndex >= attacks.length)
+        {
+            return null;
+        }
+        return attacks[activeAttackIndex];
+    }
+
+    public int getActiveAttackIndex()
+    {
+        return this.activeAttackIndex;
+    }
+
+    public boolean isAttacking()
+    {
+        Attack activeAttack = getActiveAttack();
+        if (activeAttack == null)
+        {
+            return false;
+        }
+        return activeAttack.isActive();
+    }
+
+    public boolean startAttack(int index)
+    {
+        if (!alive)
+        {
+            return false;
+        }
+        if (isAttacking())
+        {
+            return false;
+        }
+        Attack attack = getAttack(index);
+        if (attack == null || !attack.canExecute())
+        {
+            return false;
+        }
+        attack.attackExecution();
+        attack.positionHitbox(getX(), getY(), getWidth(), getHeight(), facingRight);
+        activeAttackIndex = index;
+        if (animationManager != null)
+        {
+            String animName = "Attack" + (index + 1);
+            animationManager.forcePlay(animName);
+        }
+        return true;
+    }
+
+    public void takeDamage(double amount)
+    {
+        if (!alive || amount <= 0)
+        {
+            return;
+        }
+        setHealth(getHealth() - amount);
+        triggerHitFlash(140);
+    }
+
+    public void triggerHitFlash(long durationMs)
+    {
+        if (durationMs < 0)
+        {
+            durationMs = 0;
+        }
+        hitFlashEndTimeMs = System.currentTimeMillis() + durationMs;
+    }
+
+    public boolean isHitFlashing()
+    {
+        return System.currentTimeMillis() < hitFlashEndTimeMs;
+    }
+
+    public double getVelocityY()
+    {
+        return this.velocityY;
+    }
+
+    public void setVelocityY(double velocityY)
+    {
+        this.velocityY = velocityY;
+    }
+
+    public boolean isOnGround()
+    {
+        return this.onGround;
+    }
+
+    public void setOnGround(boolean onGround)
+    {
+        this.onGround = onGround;
+    }
+
+    public AnimationManager getAnimationManager()
+    {
+        return this.animationManager;
+    }
+
+    public void setAnimationManager(AnimationManager animationManager)
+    {
+        this.animationManager = animationManager;
+    }
+
+    public void playAnimation(String name)
+    {
+        if (animationManager != null)
+        {
+            animationManager.play(name);
+        }
+    }
+
+    public void resetCombatState()
+    {
+        for (int i = 0; i < attacks.length; i++)
+        {
+            if (attacks[i] != null)
+            {
+                attacks[i].reset();
+            }
+        }
+        activeAttackIndex = -1;
+        velocityY = 0;
+        onGround = true;
+        hitFlashEndTimeMs = 0;
+        if (animationManager != null)
+        {
+            animationManager.forcePlay("Idle");
+        }
+    }
+
+    @Override
+    public void update()
+    {
+        if (!alive)
+        {
+            for (int i = 0; i < attacks.length; i++)
+            {
+                if (attacks[i] != null && attacks[i].isActive())
+                {
+                    attacks[i].attackCancel();
+                }
+            }
+            activeAttackIndex = -1;
+            if (animationManager != null)
+            {
+                animationManager.play("Death");
+                animationManager.update();
+            }
+            return;
+        }
+
+        for (int i = 0; i < attacks.length; i++)
+        {
+            Attack attack = attacks[i];
+            if (attack != null)
+            {
+                attack.update();
+                if (attack.isActive())
+                {
+                    attack.positionHitbox(getX(), getY(), getWidth(), getHeight(), facingRight);
+                }
+            }
+        }
+
+        if (activeAttackIndex != -1)
+        {
+            Attack activeAttack = getActiveAttack();
+            if (activeAttack == null || !activeAttack.isActive())
+            {
+                activeAttackIndex = -1;
+            }
+        }
+
+        if (animationManager != null)
+        {
+            animationManager.update();
+        }
+    }
+
+    @Override
+    public void render(Graphics2D g)
     {
         if (!isVisible())
         {
             return;
         }
-        ImageIcon sprite = getSprite("Idle", 0);
+        ImageIcon sprite = null;
+        if (animationManager != null)
+        {
+            sprite = animationManager.getCurrentFrame();
+        }
+        if (sprite == null)
+        {
+            sprite = getSprite("Idle", 0);
+        }
         if (sprite == null)
         {
             return;
         }
-        java.awt.Image image = sprite.getImage();
+        Image image = sprite.getImage();
+        int imgWidth = image.getWidth(null);
+        int imgHeight = image.getHeight(null);
+        if (imgWidth <= 0 || imgHeight <= 0)
+        {
+            return;
+        }
+
         int x = (int) getX();
         int y = (int) getY();
         int width = getWidth();
         int height = getHeight();
+
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setRenderingHint(
+            RenderingHints.KEY_INTERPOLATION,
+            RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR
+        );
+
+        boolean hasDeathAnimation = false;
+        if (animationManager != null)
+        {
+            hasDeathAnimation = animationManager.hasAnimation("Death");
+        }
+        if (!alive && !hasDeathAnimation)
+        {
+            AffineTransform transform = g2.getTransform();
+            double pivotX = x + (width / 2.0);
+            double pivotY = y + 52.0;
+            if (facingRight)
+            {
+                g2.rotate(-Math.PI / 2.0, pivotX, pivotY);
+            }
+            else
+            {
+                g2.rotate(Math.PI / 2.0, pivotX, pivotY);
+            }
+            drawSprite(g2, image, x, y, width, height, imgWidth, imgHeight);
+            g2.setTransform(transform);
+        }
+        else
+        {
+            drawSprite(g2, image, x, y, width, height, imgWidth, imgHeight);
+        }
+
+        if (isHitFlashing())
+        {
+            int bodyX = x + 17;
+            if (!facingRight)
+            {
+                bodyX = x + width - 64;
+            }
+            g2.setColor(new Color(255, 50, 50, 95));
+            g2.fillRect(bodyX, y + 11, 47, 65);
+        }
+
+        g2.dispose();
+    }
+
+    private void drawSprite(
+        Graphics2D g2,
+        Image image,
+        int x,
+        int y,
+        int width,
+        int height,
+        int imgWidth,
+        int imgHeight)
+    {
         if (facingRight)
         {
-            g.drawImage(image, x, y, width, height, null);
-        } else {
-            g.drawImage(
+            g2.drawImage(image, x, y, width, height, null);
+        }
+        else
+        {
+            g2.drawImage(
                 image,
                 x + width,
                 y,
@@ -645,8 +637,8 @@ public abstract class Fighter extends Entity
                 y + height,
                 0,
                 0,
-                image.getWidth(null),
-                image.getHeight(null),
+                imgWidth,
+                imgHeight,
                 null
             );
         }
